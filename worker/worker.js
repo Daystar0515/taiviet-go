@@ -1,14 +1,17 @@
 /**
  * 臺越通 TAIVIET GO — Cloudflare Worker（後端）
  *
- * 功能：保管 Claude API key、檢查密碼、限制使用次數，並執行三個 Agent：
+ * 功能：保管 LLM API key（預設 Groq，也可切換 Claude）、檢查密碼、限制使用次數，並執行三個 Agent：
  *   POST /route   路由 Agent（判斷國家、主題、產生中越檢索句）＋計次＋發 ticket
  *   POST /answer  回答 Agent ＋ Reflection Agent（需帶 /route 發的 ticket）
  *   POST /quota   查詢剩餘次數
  * 檢索在使用者的瀏覽器裡做，Worker 只收到檢索出的條文。
  *
  * Settings → Variables and Secrets：
- *   ANTHROPIC_API_KEY  (Secret)  Claude API key
+ *   GROQ_API_KEY       (Secret)  Groq API key（預設使用 Groq）
+ *   ANTHROPIC_API_KEY  (Secret, 選填) 改用 Claude 時才需要
+ *   LLM_PROVIDER       (Text, 選填) groq（預設）或 claude
+ *   GROQ_MODEL         (Text, 選填) 預設 openai/gpt-oss-120b
  *   APP_PASSWORD       (Secret)  網頁登入密碼
  *   TICKET_SECRET      (Secret)  任意一長串亂碼，用來簽 ticket
  *   ALLOWED_ORIGIN     (Text)    https://你的帳號.github.io（多個用逗號分隔）
@@ -35,7 +38,7 @@ const ROUTER_SYSTEM = `你是「臺越通 TAIVIET GO」的路由助理。分析�
  "search_query_zh": "改寫成適合檢索台灣法規的繁體中文查詢句",
  "search_query_vi": "改寫成適合檢索越南法規的越南文查詢句"
 }
-topic 定義：visa＝簽證、入出境、停留、居留、永久居留；work＝工作許可、聘僱、工資、工時、勞動條件、轉換雇主；housing＝購買或擁有房屋、土地、不動產權利；other＝以上皆非（例如健保、駕照、銀行、稅務）。
+topic 定義：visa＝簽證、入出境、停留、居留證、永久居留；work＝工作許可、聘僱、工資、工時、勞動條件、轉換雇主；housing＝購買或擁有房屋、土地、不動產權利；other＝以上皆非（例如健保、婚姻、國籍、銀行、駕照、稅務）。
 target_country 規則：
 1. 問題明確提到國家（例如「在台灣」「越南的」「ở Đài Loan」「tại Việt Nam」）就以該國為準。
 2. 沒有明說時：中文提問 → VN（台灣人想了解越南）；越南文提問 → TW（越南人想了解台灣）。`;
@@ -133,33 +136,60 @@ async function consume(env, ip) {
   return { ok: true, hourLeft: perHour - nu - 1, dayLeft: daily - nd - 1 };
 }
 
-// ---------------------------------------------------------------- Claude
-async function claude(env, system, user, maxTokens = 1500) {
-  for (let i = 0; i < 2; i++) {
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "x-api-key": env.ANTHROPIC_API_KEY,
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        model: env.CLAUDE_MODEL || "claude-sonnet-5-5",
-        max_tokens: maxTokens,
-        system,
-        messages: [{ role: "user", content: user }],
-      }),
-    });
-    if (r.ok) {
-      const data = await r.json();
-      return (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
-    }
-    const detail = (await r.text()).slice(0, 300);
-    if (i === 0 && (r.status === 429 || r.status >= 500)) {
-      await new Promise((res) => setTimeout(res, 3000));
+// ---------------------------------------------------------------- LLM（Groq 或 Claude）
+// LLM_PROVIDER 未設定或為 "groq" 時用 Groq（免費）；設為 "claude" 時用 Claude。
+function provider(env) {
+  return String(env.LLM_PROVIDER || "groq").toLowerCase() === "claude" ? "claude" : "groq";
+}
+
+async function callGroq(env, system, user, maxTokens) {
+  const model = env.GROQ_MODEL || "openai/gpt-oss-120b";
+  const body = {
+    model,
+    messages: [{ role: "system", content: system }, { role: "user", content: user }],
+    max_completion_tokens: maxTokens + 2000, // gpt-oss 會先「思考」，思考也算在 token 裡，多留一些
+  };
+  if (model.includes("gpt-oss")) body.reasoning_effort = "low";
+  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.GROQ_API_KEY}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) return { ok: false, status: r.status, detail: (await r.text()).slice(0, 300) };
+  const data = await r.json();
+  return { ok: true, text: data.choices?.[0]?.message?.content || "" };
+}
+
+async function callClaude(env, system, user, maxTokens) {
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "x-api-key": env.ANTHROPIC_API_KEY,
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      model: env.CLAUDE_MODEL || "claude-sonnet-5-5",
+      max_tokens: maxTokens,
+      system,
+      messages: [{ role: "user", content: user }],
+    }),
+  });
+  if (!r.ok) return { ok: false, status: r.status, detail: (await r.text()).slice(0, 300) };
+  const data = await r.json();
+  return { ok: true, text: (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("") };
+}
+
+async function llm(env, system, user, maxTokens = 1500) {
+  const call = provider(env) === "claude" ? callClaude : callGroq;
+  for (let i = 0; i < 3; i++) {
+    const res = await call(env, system, user, maxTokens);
+    if (res.ok) return res.text;
+    if (i < 2 && (res.status === 429 || res.status >= 500)) {
+      await new Promise((ok) => setTimeout(ok, 4000 * (i + 1)));  // 免費額度每分鐘有上限，等一下再試
       continue;
     }
-    throw new Error(`Claude API ${r.status}: ${detail}`);
+    throw new Error(`${provider(env)} API ${res.status}: ${res.detail}`);
   }
 }
 
@@ -179,7 +209,7 @@ async function handleRoute(body, request, env, cors) {
   if (!quota.ok) return json({ error: "limit", reason: quota.reason }, 429, cors);
 
   const lang = detectLang(question);
-  const data = parseJson(await claude(env, ROUTER_SYSTEM, question, 600));
+  const data = parseJson(await llm(env, ROUTER_SYSTEM, question, 600));
   const route = {
     query_lang: lang,
     target_country: ["TW", "VN"].includes(data.target_country) ? data.target_country : lang === "zh" ? "VN" : "TW",
@@ -211,14 +241,14 @@ async function handleAnswer(body, env, cors) {
   if (!hits.length) return json({ error: "no_hits" }, 400, cors);
 
   const ctx = `參考條文：\n${formatContext(hits)}\n\n使用者問題：${question}`;
-  let draft = await claude(env, answerSystem(lang), ctx);
+  let draft = await llm(env, answerSystem(lang), ctx);
   const rounds = [];
   let passed = false;
   for (let i = 0; i < MAX_REFLECT_ROUNDS; i++) {
     const check = await reflect(env, ctx, draft, lang);
     rounds.push(check);
     if (check.ok) { passed = true; break; }
-    draft = await claude(env, answerSystem(lang),
+    draft = await llm(env, answerSystem(lang),
       `${ctx}\n\n你上一版的回答：\n${draft}\n\n查核員意見：${check.feedback}\n\n請依查核意見修正：刪除或改寫沒有依據的句子，其餘保持不變，輸出完整的新回答。`);
   }
   if (!passed) {
@@ -233,7 +263,7 @@ async function handleAnswer(body, env, cors) {
 }
 
 async function reflect(env, ctx, draft, lang) {
-  const data = parseJson(await claude(env, reflectSystem(lang), `${ctx}\n\n回答：\n${draft}`, 800));
+  const data = parseJson(await llm(env, reflectSystem(lang), `${ctx}\n\n回答：\n${draft}`, 800));
   return {
     ok: Boolean(data.ok),
     unsupported: Array.isArray(data.unsupported) ? data.unsupported.map(String) : [],
@@ -256,7 +286,8 @@ export default {
     if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, cors);
     if (!allowed.includes(origin)) return json({ error: "origin_not_allowed" }, 403, cors);
 
-    const missing = ["ANTHROPIC_API_KEY", "APP_PASSWORD", "TICKET_SECRET"].filter((k) => !env[k]);
+    const keyName = provider(env) === "claude" ? "ANTHROPIC_API_KEY" : "GROQ_API_KEY";
+    const missing = [keyName, "APP_PASSWORD", "TICKET_SECRET"].filter((k) => !env[k]);
     if (missing.length || !env.LIMITS) {
       return json({ error: "server_not_configured", missing: env.LIMITS ? missing : [...missing, "LIMITS (KV)"] }, 500, cors);
     }
