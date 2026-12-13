@@ -54,16 +54,22 @@ const AGENCY = {
   "VN|visa": { zh: "越南公安部出入境管理局", vi: "Cục Quản lý xuất nhập cảnh – Bộ Công an" },
   "VN|work": { zh: "越南內務部或各省內務廳", vi: "Bộ Nội vụ / Sở Nội vụ" },
   "VN|housing": { zh: "越南各省建設廳", vi: "Sở Xây dựng các tỉnh, thành phố" },
+  "TW|health": { zh: "衛生福利部中央健康保險署（0800-030-598）", vi: "Cục Bảo hiểm Y tế Quốc dân Đài Loan (0800-030-598)" },
+  "TW|family": { zh: "戶籍地的戶政事務所（結婚登記）、內政部（歸化國籍）", vi: "Văn phòng hộ tịch nơi cư trú (đăng ký kết hôn), Bộ Nội chính Đài Loan (nhập quốc tịch)" },
+  "TW|finance": { zh: "往來銀行、中央銀行外匯局", vi: "Ngân hàng nơi giao dịch, Cục Ngoại hối – Ngân hàng Trung ương Đài Loan" },
+  "VN|health": { zh: "越南社會保險機關（BHXH）", vi: "Cơ quan Bảo hiểm xã hội Việt Nam" },
+  "VN|family": { zh: "越南地方人民委員會或司法廳（結婚登記）、越南司法部（國籍）", vi: "UBND cấp xã / Sở Tư pháp (đăng ký kết hôn), Bộ Tư pháp (quốc tịch)" },
+  "VN|finance": { zh: "越南國家銀行、往來銀行", vi: "Ngân hàng Nhà nước Việt Nam, ngân hàng nơi mở tài khoản" },
 };
 
 export function notFound(lang, country, topic) {
   const ag = AGENCY[`${country}|${topic}`];
   if (lang === "vi") {
-    let m = "Hiện tại cơ sở dữ liệu của Đài Việt GO chưa có thông tin đáng tin cậy cho câu hỏi này (phiên bản đầu chỉ gồm: thị thực – cư trú, lao động, nhà ở).";
+    let m = "Hiện tại cơ sở dữ liệu của Đài Việt GO chưa có thông tin đáng tin cậy cho câu hỏi này (hiện chỉ trả lời 3 chủ đề: thị thực – cư trú, lao động, nhà ở).";
     if (ag) m += `\n\nBạn có thể liên hệ: **${ag.vi}**.`;
     return m;
   }
-  let m = "目前臺越通的知識庫中找不到這個問題的可靠資料（第一版只涵蓋簽證居留、工作、買房）。";
+  let m = "目前臺越通的知識庫中找不到這個問題的可靠資料（目前只回答三類問題：簽證居留、工作、買房）。";
   if (ag) m += `\n\n建議洽詢：**${ag.zh}**。`;
   return m;
 }

@@ -34,6 +34,7 @@
   #clear { background: #eee; }
   .examples { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
   .example { background: #f1ede4; font-size: .85rem; padding: 6px 10px; }
+  .notice { background: #fff7e0; border: 1px solid #f0d68a; border-radius: 10px; padding: 10px 12px; font-size: .88rem; line-height: 1.6; margin-bottom: 12px; }
   #status { font-size: .85rem; color: var(--muted); margin-bottom: 8px; }
   #status.ready { color: #15803d; }
   #quota { font-size: .8rem; color: var(--muted); margin-top: 8px; }
@@ -57,6 +58,10 @@
 
 <main>
   <section class="card">
+    <div class="notice">
+      📌 目前只回答三類問題：<strong>簽證居留、工作、買房</strong>。其他問題（例如健保、婚姻、國籍、銀行、駕照）會顯示「查無資料」並建議洽詢機關。<br>
+      📌 Hiện chỉ trả lời 3 chủ đề: <strong>thị thực – cư trú, lao động, nhà ở</strong>. Câu hỏi khác sẽ được thông báo “chưa có dữ liệu” kèm cơ quan nên liên hệ.
+    </div>
     <div id="status">載入中… / Đang tải…</div>
     <div class="controls">
       <label>密碼 / Mật khẩu
@@ -89,7 +94,8 @@
       <button class="example">外國人在越南工作一定要有工作許可證嗎？</button>
       <button class="example">Người nước ngoài ở Đài Loan làm thêm giờ được trả lương như thế nào?</button>
       <button class="example">Người Việt có được mua nhà ở Đài Loan không?</button>
-      <button class="example">外國人在越南怎麼加入健保？</button>
+      <button class="example">Thẻ cư trú (ARC) sắp hết hạn thì gia hạn thế nào?</button>
+      <button class="example">外國人在越南怎麼加入健保？（範圍外示範）</button>
     </div>
     <div id="quota">測試期間有使用次數上限 / Có giới hạn số lượt hỏi trong thời gian thử nghiệm</div>
   </section>
