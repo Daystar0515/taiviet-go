@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>臺越通 TAIVIET GO / Đài Việt GO</title>
+<meta name="description" content="中越雙向跨國法規問答：用中文查越南的規定，用越南文查台灣的規定。">
+<style>
+  :root {
+    --bg: #f6f4ef; --card: #ffffff; --ink: #1f2328; --muted: #6b7280; --line: #e5e1d8;
+    --tw: #c0392b; --vn: #d4a017; --accent: #b23a2b; --user: #fdf1e3;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Noto Sans TC", "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header { background: linear-gradient(90deg, var(--tw), var(--vn)); color: #fff; padding: 20px 24px; }
+  header h1 { margin: 0; font-size: 1.6rem; letter-spacing: .02em; }
+  header p { margin: 6px 0 0; opacity: .95; font-size: .95rem; }
+  main { max-width: 1200px; margin: 0 auto; padding: 16px; display: grid; grid-template-columns: 3fr 2fr; gap: 16px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+  .controls label { display: flex; flex-direction: column; font-size: .85rem; color: var(--muted); gap: 4px; flex: 1; min-width: 160px; }
+  select, input, textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  #chat { height: 460px; overflow-y: auto; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: #fbfaf7; }
+  .msg { margin: 8px 0; padding: 10px 14px; border-radius: 12px; max-width: 92%; line-height: 1.6; }
+  .msg p { margin: 4px 0; } .msg ul { margin: 4px 0; padding-left: 20px; }
+  .msg.user { background: var(--user); margin-left: auto; }
+  .msg.bot { background: #fff; border: 1px solid var(--line); }
+  .ask { display: flex; gap: 8px; margin-top: 10px; }
+  .ask textarea { flex: 1; resize: vertical; min-height: 48px; }
+  button { font: inherit; border: none; border-radius: 8px; padding: 8px 16px; cursor: pointer; }
+  #send { background: var(--accent); color: #fff; }
+  #send:disabled { opacity: .5; cursor: not-allowed; }
+  #clear { background: #eee; }
+  .examples { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .example { background: #f1ede4; font-size: .85rem; padding: 6px 10px; }
+  #status { font-size: .85rem; color: var(--muted); margin-bottom: 8px; }
+  #status.ready { color: #15803d; }
+  #quota { font-size: .8rem; color: var(--muted); margin-top: 8px; }
+  .src { border-bottom: 1px solid var(--line); padding: 8px 0; font-size: .9rem; }
+  .src-head { font-weight: 600; }
+  .score { font-weight: 400; color: var(--muted); font-size: .8rem; margin-left: 6px; }
+  blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--line); color: #374151; }
+  details { margin-top: 12px; } summary { cursor: pointer; font-weight: 600; }
+  #trace h4 { margin: 10px 0 4px; font-size: .9rem; } #trace ul { margin: 0; padding-left: 18px; font-size: .85rem; }
+  .muted { color: var(--muted); } .error { color: #b91c1c; }
+  code { background: #f3f0e8; padding: 1px 5px; border-radius: 4px; font-size: .85em; }
+  footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🇹🇼⇄🇻🇳 臺越通 TAIVIET GO / Đài Việt GO</h1>
+  <p>用中文查越南的規定，或用越南文查台灣的規定｜Hỏi bằng tiếng Việt về quy định của Đài Loan, hoặc bằng tiếng Trung về Việt Nam.</p>
+  <p>涵蓋 / Phạm vi：簽證居留 Thị thực – cư trú・工作 Lao động・買房 Nhà ở　｜　資料日期 / Dữ liệu：<span id="datadate">—</span></p>
+</header>
+
+<main>
+  <section class="card">
+    <div id="status">載入中… / Đang tải…</div>
+    <div class="controls">
+      <label>密碼 / Mật khẩu
+        <input id="password" type="password" autocomplete="current-password">
+      </label>
+      <label>查詢國家 / Quốc gia
+        <select id="country">
+          <option value="auto">自動 / Tự động</option>
+          <option value="TW">台灣 / Đài Loan</option>
+          <option value="VN">越南 / Việt Nam</option>
+        </select>
+      </label>
+      <label>主題 / Chủ đề
+        <select id="topic">
+          <option value="auto">自動 / Tự động</option>
+          <option value="visa">簽證居留 / Thị thực – cư trú</option>
+          <option value="work">工作 / Lao động</option>
+          <option value="housing">買房 / Nhà ở</option>
+        </select>
+      </label>
+    </div>
+    <div id="chat"></div>
+    <div class="ask">
+      <textarea id="question" maxlength="300" placeholder="輸入問題，按 Enter 送出… / Nhập câu hỏi, nhấn Enter để gửi…"></textarea>
+      <button id="send" disabled>送出<br>Gửi</button>
+      <button id="clear">清除<br>Xóa</button>
+    </div>
+    <div class="examples">
+      <button class="example">台灣人可以在越南買公寓嗎？有年限限制嗎？</button>
+      <button class="example">外國人在越南工作一定要有工作許可證嗎？</button>
+      <button class="example">Người nước ngoài ở Đài Loan làm thêm giờ được trả lương như thế nào?</button>
+      <button class="example">Người Việt có được mua nhà ở Đài Loan không?</button>
+      <button class="example">外國人在越南怎麼加入健保？</button>
+    </div>
+    <div id="quota">測試期間有使用次數上限 / Có giới hạn số lượt hỏi trong thời gian thử nghiệm</div>
+  </section>
+
+  <aside class="card">
+    <h3 style="margin-top:0">📚 引用條文 / Văn bản trích dẫn</h3>
+    <div id="sources"><p class="muted">（提問後顯示）</p></div>
+    <details>
+      <summary>🔍 系統運作過程 / Quy trình xử lý</summary>
+      <div id="trace"></div>
+    </details>
+  </aside>
+</main>
+
+<footer>
+  本工具由 AI 依官方法規原文整理，僅供參考，不構成法律意見。Công cụ chỉ mang tính tham khảo, không phải tư vấn pháp lý.<br>
+  國立政治大學「生成式 AI」課程期末專案
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
