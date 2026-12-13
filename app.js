@@ -19,9 +19,21 @@ function session(key, value) {
   return null;
 }
 
-function setStatus(text, ready = false) {
+function setStatus(text, state = "") {
   $("status").textContent = text;
-  $("status").classList.toggle("ready", ready);
+  $("statusPill").classList.toggle("ready", state === "ready");
+  $("statusPill").classList.toggle("error", state === "error");
+}
+
+function choice(name) {
+  const el = document.querySelector(`input[name="${name}"]:checked`);
+  return el ? el.value : "auto";
+}
+
+function autoGrow() {
+  const t = $("question");
+  t.style.height = "auto";
+  t.style.height = Math.min(t.scrollHeight, 120) + "px";
 }
 
 function addMsg(role, html) {
@@ -85,13 +97,13 @@ async function embedQueries(texts) {
 
 // ---------------------------------------------------------------- 顯示
 function renderSources(hits) {
-  if (!hits.length) { $("sources").innerHTML = "<p class='muted'>（本次沒有引用條文）</p>"; return; }
+  if (!hits.length) { $("sources").innerHTML = "<p class='muted'>本次沒有引用條文 · Không có văn bản trích dẫn</p>"; return; }
   $("sources").innerHTML = hits.map((h, i) => {
     const flag = h.country === "TW" ? "🇹🇼" : "🇻🇳";
     const body = h.text.split("\n").slice(1).join(" ").slice(0, 260);
-    const link = h.url ? `<a href="${escapeHtml(h.url)}" target="_blank" rel="noopener">原文連結 / Nguồn</a>` : "";
+    const link = h.url ? `<a href="${escapeHtml(h.url)}" target="_blank" rel="noopener">查看原文 · Xem nguồn ›</a>` : "";
     return `<div class="src"><div class="src-head">[${i + 1}] ${flag} ${escapeHtml(h.title)} ${escapeHtml(h.article)}
-      <span class="score">相似度 ${h.score}</span></div><blockquote>${escapeHtml(body)}…</blockquote>${link}</div>`;
+      <span class="score">${h.score}</span></div><blockquote>${escapeHtml(body)}…</blockquote>${link}</div>`;
   }).join("");
 }
 
@@ -121,10 +133,10 @@ async function ask(question) {
   const pending = addMsg("bot", "<p class='muted'>① 判斷問題中… / Đang phân tích câu hỏi…</p>");
   try {
     const { route, ticket, quota } = await api("/route", {
-      question, country: $("country").value, topic: $("topic").value,
+      question, country: choice("country"), topic: choice("topic"),
     });
     trace.route = route;
-    if (quota) $("quota").textContent = `本小時剩餘 / Còn lại trong giờ：${quota.hourLeft}　｜　今日全站剩餘 / Còn lại hôm nay：${quota.dayLeft}`;
+    if (quota) $("quota").textContent = `本小時剩餘 ${quota.hourLeft} 題 · 今日全站剩餘 ${quota.dayLeft} 題｜Còn ${quota.hourLeft} lượt trong giờ · ${quota.dayLeft} lượt hôm nay`;
     const lang = route.query_lang;
     const country = route.target_country;
 
@@ -164,12 +176,17 @@ async function ask(question) {
 async function onSend() {
   const q = $("question").value.trim();
   if (!q || busy || !extractor) return;
-  if (!$("password").value) { $("password").focus(); return; }
+  if (!$("password").value) {
+    addMsg("bot", "<p class='error'>請先在上方「設定」輸入密碼。<br>Vui lòng nhập mật khẩu ở phần Cài đặt.</p>");
+    $("password").focus();
+    return;
+  }
   session("tv_pw", $("password").value);
   busy = true;
   $("send").disabled = true;
   addMsg("user", `<p>${escapeHtml(q)}</p>`);
   $("question").value = "";
+  autoGrow();
   await ask(q);
   busy = false;
   $("send").disabled = false;
@@ -180,34 +197,35 @@ async function onSend() {
 async function init() {
   $("password").value = session("tv_pw") || "";
   $("send").addEventListener("click", onSend);
+  $("question").addEventListener("input", autoGrow);
   $("question").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); onSend(); }
   });
   $("clear").addEventListener("click", () => {
     $("chat").innerHTML = "";
-    $("sources").innerHTML = "<p class='muted'>（提問後顯示）</p>";
-    $("trace").innerHTML = "";
+    $("sources").innerHTML = "<p class='muted'>提問後顯示 · Hiển thị sau khi hỏi</p>";
+    $("trace").innerHTML = "<p class='muted'>提問後顯示</p>";
   });
   document.querySelectorAll(".example").forEach((b) =>
-    b.addEventListener("click", () => { $("question").value = b.textContent; $("question").focus(); }));
+    b.addEventListener("click", () => { $("question").value = b.textContent; autoGrow(); $("question").focus(); }));
 
   try {
-    setStatus("載入知識庫中… / Đang tải dữ liệu…");
+    setStatus("載入知識庫中… · Đang tải dữ liệu…");
     KB = await loadKB();
     $("datadate").textContent = KB.meta.fetch_date;
-    setStatus("載入檢索模型中（第一次約 100 MB）… / Đang tải mô hình…");
+    setStatus("載入檢索模型（首次約 100 MB）… · Đang tải mô hình…");
     extractor = await pipeline("feature-extraction", CONFIG.EMBED_MODEL, {
       dtype: "q8",
       progress_callback: (p) => {
         if (p.status === "progress" && p.total) {
-          setStatus(`載入檢索模型中 / Đang tải mô hình… ${Math.round((p.loaded / p.total) * 100)}%`);
+          setStatus(`載入檢索模型 ${Math.round((p.loaded / p.total) * 100)}% · Đang tải mô hình…`);
         }
       },
     });
-    setStatus("✅ 準備完成，可以提問 / Sẵn sàng", true);
+    setStatus("準備完成 · Sẵn sàng", "ready");
     $("send").disabled = false;
   } catch (e) {
-    setStatus("載入失敗 / Lỗi tải：" + e.message);
+    setStatus("載入失敗 · Lỗi tải：" + e.message, "error");
   }
 }
 
